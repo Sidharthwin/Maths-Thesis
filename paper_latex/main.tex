@@ -1,0 +1,609 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[scaled=0.9]{helvet}
+\usepackage{microtype}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,xltabular,array}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf,labelsep=period,justification=justified,singlelinecheck=false]{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{fancyhdr}
+\usepackage{xurl}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue!45!black]{hyperref}
+\DeclareUnicodeCharacter{1E45}{\.{n}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\linespread{1.08}
+\renewcommand{\abstractname}{Abstract}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{\small\itshape Can AI Know When It Is Wrong?}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries\sffamily}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries\sffamily}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.6em}{0.5em}
+\titlespacing*{\subsection}{0pt}{1.1em}{0.3em}
+\title{\sffamily\bfseries Can AI Know When It Is Wrong? Uncertainty, Calibration and Responsible Decisions}
+\author{Sidharth Mishra \and Unnati Jaiswal}
+\date{1 December 2026}
+\hypersetup{pdftitle={Can AI Know When It Is Wrong?},pdfauthor={Sidharth Mishra, Unnati Jaiswal}}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+We ask whether an AI system can know when it is wrong, and we treat the question as a set of measurable capabilities: calibrated confidence, uncertainty estimation, error detection, communicating limits, and abstaining or escalating. It makes no claim about consciousness. The paper reviews the literature on calibration, uncertainty, selective prediction, conformal prediction and abstention in language models, and builds the mathematics step by step with everyday examples, including the break-even rule that tells a JEE Main or GATE candidate when to guess. A small experiment on handwritten digits illustrates the results, and it was repeated over 20 random seeds, with code and settings given in Appendix A. A network that was well calibrated on clean images reached 98\% confidence in its top bin while being right 82\% of the time under heavy noise. A conformal prediction set promised 90\% coverage and delivered 45\% under the same noise. A confidence threshold performed worse than sending every case to a person. We read three groups of Bhagavad Gita verses on the quality of discernment (buddhi), on equanimity toward success and failure, and on the human decision after counsel, as an interpretive lens, separate from the mathematics. We then propose MUDF, a provisional five stage framework that links a prediction to an uncertainty estimate, a stated risk, a response and human oversight. MUDF synthesises existing work, has not been validated empirically, and the paper does not claim to be the first to connect Indian philosophy and AI ethics. Our answer to the title question is a qualified yes, on stated conditions.
+
+\medskip\noindent\textbf{Keywords:} calibration, uncertainty quantification, selective prediction, conformal prediction, abstention, human oversight, Bhagavad Gita
+\end{abstract}
+\section{Introduction}
+Suppose you are sitting a JEE Main paper. A multiple choice question gives four options, a correct answer earns 4 marks and a wrong one costs 1. You are not sure. Should you answer? Most students learn the rule of thumb early: if you can narrow it down to two options, guess. That rule is a piece of decision theory. Answering has a positive expected score exactly when your probability of being right is above 0.2, and the rest of this paper keeps returning to that small calculation.
+
+A weather app faces a similar problem each morning. It says 30\% chance of rain, and you decide whether to carry an umbrella. The forecast is only useful if ``30\%’’ means what it says, so that across all the days it announced 30\%, it rained on about three in ten of them. Meteorologists have studied this property since Brier (1950) proposed a score for probability forecasts, and they call it calibration.
+
+Modern machine learning systems make the same kind of statement every time they answer. An image classifier returns a label and a confidence. A language model writes a fluent paragraph that may or may not be true. The question in the title, whether AI can know when it is wrong, is really a question about whether those confidence signals carry information a person can act on.
+
+\subsection{What ``know when it is wrong’’ means here}
+The phrase is shorthand, and this paper uses it in a narrow, measurable sense. A system ``knows when it is wrong’’ to the degree that it can do five things under stated conditions: report confidence that matches how often it is correct (calibration), separate the inputs it is likely to get wrong from those it is likely to get right (uncertainty estimation and error detection), say what it cannot do (communicating limits), decline to answer when the expected cost of answering is too high (abstention), and hand the case to a person when that is the better choice (escalation). Nothing in this definition requires awareness, understanding or consciousness, and the paper makes no claim about them. A thermometer that reports its own error bar is already doing a small version of this.
+
+The definition also rules out a tempting shortcut. A high confidence score does not guarantee a correct answer, and a low entropy output is not evidence of truth. Section 4 shows both failures on real data.
+
+\subsection{Why it matters now}
+Three developments make the question practical. First, Guo et al. (2017) showed that modern deep networks are often badly overconfident, even though older, smaller networks were not. Second, language models now answer questions in medicine, law and education, where a confident wrong answer has a cost. Kalai et al. (2025) argue that part of the cause is how we grade them: benchmarks that score only accuracy reward a guess over an honest ``I don’t know’’, the same incentive a student faces on an exam with no negative marking. Third, regulation has started to ask for this property. The EU AI Act requires that people overseeing high-risk systems can understand a system’s capacities and limitations and can decide not to use its output (Article 14), and the NIST AI Risk Management Framework treats valid and reliable behaviour as the base on which other trust properties rest.
+
+\subsection{A small experiment to set the scene}
+To make the problem concrete we trained a small neural network on the scikit-learn handwritten digits dataset (1,797 images of the digits 0 to 9, 8 by 8 pixels). On clean test images it reaches 97.8\% accuracy and its average confidence is 97.4\%, so it looks well behaved. We then added Gaussian pixel noise to the same test images, a stand-in for a camera that is dirtier than the one used in training. At the heaviest noise level accuracy fell to 70.4\%, but average confidence only fell to 87.4\%. Of the 450 test images, 36 were classified wrongly with a confidence of at least 95\%. Its confidence gave no sign that the situation had changed. Those figures are for one seed. Appendix A repeats the run over 20 seeds, and at the heaviest noise level it gives mean accuracy of 67.7\% with 41.6 confidently wrong images on average, so the pattern is not a quirk of one split. Section 4 explains the measurements behind these figures. This is a toy problem, and the paper uses it as an illustration that offers no evidence about any particular deployed system.
+
+\subsection{Contributions and scope}
+This paper does four things. It reviews the literature on calibration, uncertainty estimation, selective prediction and abstention (Sections 2 and 3). It develops the mathematics a reader needs to reason about them, with worked examples (Section 4). It reads three passages of the Bhagavad Gita as an interpretive lens on the quality of judgment and on who holds the final decision (Section 5). It then proposes a provisional framework, MUDF (Mathematical Uncertainty-to-Decision Framework), which links a prediction to an uncertainty estimate, a risk assessment, a response and human oversight (Section 6).
+
+The claims are modest. MUDF is a way of organising existing ideas and has not been validated empirically. Section 6.6 compares it with existing frameworks and says plainly what it adds. Related work already treats uncertainty as a form of transparency (Bhatt et al., 2021), and several papers already bring the Gita and other Indian philosophical texts to AI ethics (Section 2.4), so this paper does not claim to be the first to connect them. The Gita passages are used as a lens for discussion. They are not treated as mathematical equivalents of the formulas, and the paper does not claim that the text contains machine learning methods.
+
+\section{Background and related work}
+Citations use an author and year form, and the full list is in the References section. Items were read from abstracts and publisher or arXiv landing pages unless stated otherwise (Section 3.5 gives the limits of that).
+
+\subsection{Probability forecasts, scoring rules and calibration}
+The idea that a forecast probability should be checked against outcomes comes from meteorology. Brier (1950) proposed the squared error between a forecast probability and the 0 or 1 outcome as a verification score. Gneiting and Raftery (2007) later placed it in the general theory of strictly proper scoring rules, which are scores whose expected value is best when the forecaster reports their true belief. That property matters for AI too, because a score that is not proper can reward a model for shading its confidence.
+
+Calibration is the narrower property that stated probabilities match long run frequencies. Murphy (1977) showed how forecast value depends on the user’s cost-loss ratio, which is the reasoning behind the umbrella example in Section 4. In machine learning, Naeini, Cooper and Hauskrecht (2015) introduced the binned expected calibration error (ECE) that most papers now report. Guo et al. (2017) found that modern deep networks are often poorly calibrated and overconfident, and that a single scalar temperature fitted on held-out data fixes much of it for in-distribution inputs.
+
+\subsection{Estimating uncertainty in deep models}
+Hüllermeier and Waegeman (2021) review the split between aleatoric uncertainty, which comes from noise in the data, and epistemic uncertainty, which comes from the model’s limited knowledge and can in principle be reduced with more data. Kendall and Gal (2017) model both in computer vision. Gal and Ghahramani (2016) interpret dropout at test time as approximate Bayesian inference, and Lakshminarayanan, Pritzel and Blundell (2017) show that averaging several independently trained networks gives usable uncertainty with little extra machinery.
+
+The practical question is what happens when the test data differ from the training data. Ovadia et al. (2019) benchmarked many methods under dataset shift and found that calibration degrades as the shift grows, that post-hoc calibration fitted on clean data can fail, and that methods which average over several models held up best. Minderer et al. (2021) found that some recent architectures are better calibrated than the older convolutional networks Guo et al. studied. Our own digits experiment in Section 4 is a small instance of the same effect.
+
+\subsection{Selective prediction, abstention and deferral}
+Chow (1970) derived the optimal rule for a classifier that may refuse to answer: reject when the largest posterior probability falls below a threshold set by the cost of rejecting. El-Yaniv and Wiener (2010) developed the theory of selective classification, which studies the tradeoff between coverage (how often the system answers) and risk (its error rate on the cases it answers). Geifman and El-Yaniv (2017) applied the idea to deep networks and reported a guarantee of 2\% top-5 error on ImageNet with probability 99.9\% while still answering about 60\% of images. Madras, Pitassi and Zemel (2018) go a step further and train a model to defer to a human decision maker, which links abstention to the oversight questions in Section 6.
+
+Conformal prediction offers a different guarantee. Vovk, Gammerman and Shafer (2005) developed it, and Angelopoulos and Bates (2022) give an accessible introduction. Given a calibration set, it builds prediction sets that contain the true label with a chosen probability, provided the calibration and test data are exchangeable. The guarantee is about coverage of the set across many cases and promises nothing about a single prediction. It also depends on that exchangeability assumption, which Section 4 shows breaking under distribution shift.
+
+\subsection{Language models}
+Kadavath et al. (2022) reported that larger language models are fairly well calibrated on multiple choice questions in a suitable format, and that a model can be trained to estimate the probability that it knows an answer. Xiong et al. (2024) examined verbalized confidence from several models and found a tendency toward overconfidence, with sampling-consistency methods usually doing better. Kuhn, Gal and Farquhar (2023) introduced semantic entropy, which measures uncertainty across the meanings of sampled answers, and Farquhar et al. (2024) used it to detect a class of hallucinations in Nature. The authors state that it does not help when a model is consistently wrong in the same way.
+
+Kalai et al. (2025) offer an incentive explanation. If benchmarks give credit only for correct answers, a model that guesses scores at least as well as one that abstains, so training and evaluation push toward confident guessing. They propose scoring that rewards calibrated abstention. Wen et al. (2025) survey abstention in language models across the stages of building and using them.
+
+\subsection{Uncertainty, people and oversight}
+Bhatt et al. (2021) review how uncertainty estimates can serve as a form of transparency for the people who use and are affected by a system. This is the closest prior work to the framework in Section 6, and the paper owes it a clear acknowledgement. Kompa, Snoek and Beam (2021) argue that medical machine learning needs to communicate uncertainty and to defer to clinicians in uncertain cases. On the governance side, the NIST AI Risk Management Framework (2023) lists valid and reliable behaviour as the base trustworthiness characteristic, and Article 14 of the EU AI Act asks that human overseers be able to understand a system’s capacities and limitations, remain aware of automation bias, interpret outputs, decide not to use or to override them, and intervene or stop the system.
+
+\subsection{Indian philosophy and AI ethics}
+The link between Indian philosophical texts and AI ethics has been explored already, so this paper makes no claim to be first. Neupane (2026) reviews AI in business through dharma, karma, nishkama karma, atman and the three gunas. Adhikari, Shrestha and Neupane (2026) use dharma, nishkama karma and the gunas as a diagnostic for AI development. Bindlish, Nandram and Kanuri (2025) argue for a Vedantic worldview, with the gunas and doshas, in AI ethics. From their abstracts, and from the full text for the second paper, these works concern purpose, motive and the character of systems. In the sources found for this review, none discuss buddhi, the faculty of discernment, in relation to calibration or uncertainty estimation. This describes only the sources found, so other work may exist.
+
+\section{Research methodology}
+This is a narrative literature review with a mathematical synthesis. It is not a formal systematic review, and Section 3.5 lists what that costs.
+
+\subsection{Sources searched}
+Searches were run on 1 December 2026 through a general web search engine, then followed to publisher pages, arXiv, journal sites and regulator websites (NIST, the EU AI Act portal). Abstracts and landing pages were read for every source in the reference list. Author lists were completed from the arXiv, publisher or proceedings page, and the claims made about Bhatt et al., Kadavath et al., Minderer et al., Ovadia et al., Xiong et al., Wen et al., Madras et al., Geifman and El-Yaniv, Kalai et al. and Angelopoulos and Bates were rechecked against those pages. The full text of each paper has not been read line by line against every pinpoint claim. Scopus, IEEE Xplore, Web of Science and Google Scholar were not queried, so the searches should be repeated there before submission.
+
+\subsection{Search terms}
+\begingroup\small
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.25}
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Theme} & \textbf{Terms used} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Theme} & \textbf{Terms used} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Calibration & calibration, expected calibration error, reliability diagram, Brier score, proper scoring rule, temperature scaling \\
+Uncertainty & aleatoric epistemic uncertainty, deep ensembles, MC dropout, uncertainty under dataset shift \\
+Abstention & selective classification, reject option, learning to defer, abstention in language models \\
+Guarantees & conformal prediction, distribution-free uncertainty \\
+Language models & hallucination, semantic entropy, verbalized confidence, language models know what they know \\
+Human and governance & uncertainty as transparency, communicating uncertainty medical machine learning, NIST AI RMF, EU AI Act Article 14 human oversight \\
+Philosophy & Bhagavad Gita and AI ethics, Vedanta and AI, buddhi, Gita verses 18.30 to 18.32, 2.41, 2.48, 18.63 \\
+Examples & JEE Main negative marking, GATE negative marking, cost-loss ratio forecast value \\
+\end{xltabular}
+\endgroup
+
+\subsection{Date range, inclusion and exclusion}
+The date range has two parts. Foundational work on forecasting and rejection is taken from 1950 onward, since the mathematics of Sections 4 and 6 rests on it. Work on deep learning and language models is taken from 2015 to 2026, because the calibration problem in its present form appeared with deep networks.
+
+A source was included if it did at least one of the following: defined or evaluated a measurable property (calibration, uncertainty, selective prediction, abstention, deferral); stated a regulatory or governance requirement relevant to human oversight; or discussed the Gita or Indian philosophy in relation to AI. It was excluded if it only mentioned trust or reliability in passing, if no abstract or landing page could be opened, or if it relied on claims of machine consciousness. Blog posts and press coverage were used only to locate primary sources.
+
+\subsection{Screening and synthesis}
+Each candidate was screened by title and abstract against the criteria above, then checked for a stable identifier (a DOI, an arXiv number or a regulator URL). The accepted sources were grouped by the five capabilities in Section 1.1. For each group we extracted the central definition or result, the conditions under which it holds, and any stated limitation. The mathematical content was then rederived or recomputed (Section 4), and the small experiment was run so that every number quoted in the paper can be traced to a script.
+
+For the Gita, the verses were read in Sanskrit transliteration against several published translations and commentaries, and the paper paraphrases them. No single translation has been chosen as the reference edition. The team must pick one and cite it, since a published translation is itself an interpretation.
+
+\subsection{Limitations of the method}
+The web search engine is not a replicable database query, so a second reviewer may find different sources. Because most sources were read as abstracts, pinpoint claims (a specific number or a condition in a theorem) should be checked against the PDF before they are repeated in a presentation. No count of records screened is reported, because those counts were not logged. Our ranking of what to include reflects a judgment about relevance and was not formalized. This draft uses an author and year style with an alphabetical list, which can be converted to a required format.
+
+\section{Mathematical foundations}
+This section builds the tools one at a time, each with a worked everyday example and, where it helps, a measurement from a small experiment. The experiment uses the scikit-learn digits dataset (1,797 images, 10 classes). We split it into 898 training, 449 calibration and 450 test images and trained a two layer network with 128 units per layer. We then made two harder test sets by adding Gaussian pixel noise with standard deviation 0.25 and 0.4 (pixels run from 0 to 1). The code is a single script and every number below comes from it. This is an illustration of the mathematics on a toy problem. It does not test MUDF and it says little about how large systems behave.
+
+\subsection{Confidence and calibration}
+For an input x, a classifier with K classes outputs a probability vector $p(x)$. The predicted class is the one with the largest probability, and the confidence is that largest value.
+
+\begin{equation*}
+\hat{y}(x) = \arg\max_k \, p_k(x), \qquad \hat{c}(x) = \max_k \, p_k(x)
+\end{equation*}
+The model is perfectly calibrated when, among all inputs where it reports confidence c, the fraction it gets right is c.
+
+\begin{equation*}
+\mathbb{P}\big(Y = \hat{Y} \;\big|\; \hat{C} = c\big) = c \quad \text{for all } c \in [0,1]
+\end{equation*}
+The weather forecaster is the everyday case. If every day announced as 30\% rain is followed by rain on about 3 days in 10, the forecaster is calibrated at 30\%. It says nothing about whether the forecaster can tell rainy days from dry ones, which is a separate skill called resolution.
+
+We estimate calibration by sorting predictions into M equal width confidence bins $B_{1}$ to $B_{M}$ and comparing accuracy with average confidence in each bin. Plotting accuracy against confidence gives a reliability diagram, and the weighted gap gives the expected calibration error (Naeini et al., 2015; Guo et al., 2017).
+
+\begin{equation*}
+\mathrm{ECE} = \sum_{m=1}^{M} \frac{|B_m|}{n} \, \Big|\, \mathrm{acc}(B_m) - \mathrm{conf}(B_m) \Big|
+\end{equation*}
+Figure 1 shows the digits network with $M$ = 10 bins. On clean test images it is close to the diagonal and its ECE is 0.014. Under the heaviest noise, the 288 test images in the top confidence bin (average confidence 0.98) were classified correctly only 82\% of the time, and the ECE rises to 0.170. ECE has known weaknesses, including sensitivity to the number of bins and to how many points fall in each, so it is reported here together with the Brier score.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/fig1.pdf}
+\caption{Each dot is a confidence bin, and dots below the diagonal mark overconfidence. \emph{Data: scikit-learn digits, 450 test images, one seed.}}
+\end{figure}
+
+\subsection{The Brier score and why honest probabilities win}
+For K classes with one-hot outcome vector y, the Brier score is the mean squared distance between the probability vector and the outcome (Brier, 1950).
+
+\begin{equation*}
+\mathrm{BS} = \frac{1}{n} \sum_{i=1}^{n} \sum_{k=1}^{K} \big( p_k(x_i) - y_{ik} \big)^2
+\end{equation*}
+Lower is better. It is a strictly proper scoring rule (Gneiting and Raftery, 2007), so the expected score is minimised only when the forecaster reports the probabilities they actually believe. A quick check with two outcomes: a forecaster who always says 30\% rain, on a climate where it really rains 30\% of days, scores 0.3 $\times$ 0.49 + 0.7 $\times$ 0.09 = 0.21 per day. A forecaster who always says 50\% scores 0.25. Hedging costs points.
+
+The network’s Brier score (summed over the 10 classes as above) is 0.036 on clean images and 0.485 under the heaviest noise.
+
+\subsection{Entropy, and why low entropy is not correctness}
+Shannon entropy measures how spread out a probability vector is.
+
+\begin{equation*}
+H(p) = -\sum_{k=1}^{K} p_k \ln p_k, \qquad 0 \le H(p) \le \ln K
+\end{equation*}
+For $K$ = 10 the maximum is $\ln 10=2.303$ nats, reached when all classes are equally likely. A vector that gives 0.97 to one class and shares the remaining 0.03 equally among the other nine has H = 0.201 nats. Entropy is a common uncertainty signal because it is high when the model is torn between options.
+
+It does not tell you whether the leading option is right. Figure 2 shows the entropy of the network’s outputs on the moderately noisy test set. Wrong answers do tend to have higher entropy (mean 0.65 nats against 0.14 for correct ones), so the signal carries information. But the two groups overlap, and 7 of the 52 wrong answers sit in the lowest entropy bin. Under the heaviest noise, 36 of 450 images were classified wrongly with confidence of at least 95\%. A model that is sure and wrong looks identical, from its own outputs, to one that is sure and right.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/fig2.pdf}
+\caption{Most correct answers have low entropy, yet the wrong answers are spread across the range and a few have low entropy too. \emph{Data: scikit-learn digits, noise 0.25, 450 test images, one seed.}}
+\end{figure}
+
+\subsection{Bayesian updating}
+Uncertainty should change when evidence arrives, and Bayes’ rule says by how much.
+
+\begin{equation*}
+\mathbb{P}(H \mid E) = \frac{\mathbb{P}(E \mid H)\,\mathbb{P}(H)}{\mathbb{P}(E \mid H)\,\mathbb{P}(H) + \mathbb{P}(E \mid \neg H)\,\mathbb{P}(\neg H)}
+\end{equation*}
+A mailbox example makes it concrete. Say 20\% of incoming mail is spam, the word ``free’’ appears in 60\% of spam, and it appears in 5\% of legitimate mail. Then P(spam | ``free’’) = 0.2 $\times$ 0.6 / (0.2 $\times$ 0.6 + 0.8 $\times$ 0.05) = 0.12 / 0.16 = 0.75. The prior of 20\% rises to 75\% after one word. The same formula shows why a prior matters. A filter trained when 20\% of mail was spam will mis-state its posterior if the true rate becomes 60\%, which is a small version of the distribution shift problem in Section 4.9.
+
+\subsection{From uncertainty to a decision}
+A probability alone does not say what to do. Decision theory adds a loss for each action. Suppose answering wrongly costs 1 and declining to answer costs c, with $0<c<1$. If the model’s top class has probability p, answering has expected loss $1-p$, so the model should answer exactly when $1-p<c$. This is Chow’s rule (Chow, 1970). The rule treats p as a calibrated probability, meaning that top classes given probability p are right a fraction p of the time. When that fails, for example under distribution shift (Section 4.1), $1-p$ understates the real chance of error, and the decision to answer can be wrong even though the arithmetic is right.
+
+\begin{equation*}
+\text{answer if } \max_k p_k(x) \ge 1 - c, \qquad \text{otherwise abstain}
+\end{equation*}
+Three familiar cases share this structure. The first is an exam with negative marking. Let a correct answer earn a marks and a wrong one cost b. Answering has positive expected score exactly when p$\cdot$a $-$ ($1-p$)$\cdot$$b$ > 0, which is when p exceeds a threshold.
+
+\begin{equation*}
+p^{*} = \frac{b}{a+b}
+\end{equation*}
+In JEE Main, a multiple choice question gives +4 and $-$1, so $p^{*}=1/5=0.2$. In a GATE one mark multiple choice question the penalty is one third of a mark, so $p^{*}=(1/3)/(1+1/3)=0.25$. A blind guess among four options has probability 0.25, so in GATE it breaks even and in JEE it has expected score $5\times 0.25-1$ = +0.25 per question. This is why exam coaches give different advice for the two papers. Figure 4 plots expected score against belief for both.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/fig4.pdf}
+\caption{Each line crosses zero at the break-even belief $p^{*}=b/(a+b)$. \emph{Data: computed from the marking schemes quoted in the text (JEE Main +4/$-$1; GATE 1-mark MCQ +1/$-$1/3), no experiment involved.}}
+\end{figure}
+
+The second case is the umbrella. Carrying one costs C, and getting soaked costs L. If the chance of rain is P, carry the umbrella when P$\cdot$$L$ > C, which is when P exceeds C/L (Murphy, 1977 develops this cost-loss framework for forecast value). With C = 1 and $L$ = 3 the threshold is one third. A forecaster who says 30\% should leave you without an umbrella and one who says 40\% should not. The forecast is only useful because its probabilities are trusted enough to compare with that threshold, so a miscalibrated forecast moves you across the line wrongly.
+
+The third is a model that may defer to a person. If a human reviewer costs c and errs with probability e, the model should defer when its expected loss $1-p$ exceeds $c+e$, which is the logic behind learning to defer (Madras et al., 2018). In every case the threshold comes from costs outside the model, which is why the response stage of MUDF in Section 6 asks for a risk assessment before it asks for an action.
+
+\subsection{Temperature scaling}
+A network produces logits z, and softmax turns them into probabilities. Temperature scaling divides the logits by a single number T before softmax (Guo et al., 2017).
+
+\begin{equation*}
+p_k(x;T) = \frac{\exp(z_k / T)}{\sum_{j} \exp(z_j / T)}
+\end{equation*}
+$T>1$ flattens the distribution and $T<1$ sharpens it. T is chosen by minimising negative log likelihood on a held-out calibration set, and it does not change which class is predicted, so accuracy is unchanged. We applied it to the log of the network’s output probabilities, which are equivalent to logits up to a constant. The fitted value was $T$ = 1.39.
+
+Table 1 shows what it did here. It helped a lot under moderate noise (ECE 0.051 to 0.025) and somewhat under heavy noise (0.170 to 0.121). On clean test images the ECE went up slightly (0.014 to 0.021), so a fix chosen for one condition can cost something in another. Heavy noise stays badly miscalibrated afterwards. A single temperature fitted on clean data cannot know that the world has changed, which matches the finding of Ovadia et al. (2019) that post-hoc calibration degrades under shift.
+
+\begingroup\footnotesize
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.25}
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X}
+\caption{Effect of temperature scaling on the digits network (seed 0).}\\
+\toprule
+\textbf{Test set} & \textbf{Accuracy} & \textbf{Mean confidence} & \textbf{ECE before} & \textbf{ECE after $T$ = 1.39} & \textbf{Brier before} & \textbf{Brier after} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Test set} & \textbf{Accuracy} & \textbf{Mean confidence} & \textbf{ECE before} & \textbf{ECE after $T$ = 1.39} & \textbf{Brier before} & \textbf{Brier after} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Clean & 97.8\% & 97.4\% & 0.014 & 0.021 & 0.036 & 0.038 \\
+Noise 0.25 & 88.4\% & 92.5\% & 0.051 & 0.025 & 0.180 & 0.175 \\
+Noise 0.40 & 70.4\% & 87.4\% & 0.170 & 0.121 & 0.485 & 0.460 \\
+\end{xltabular}
+\endgroup
+
+\subsection{Selective prediction: trading coverage for risk}
+If the model may abstain, we can rank test inputs by confidence and answer only the most confident fraction. Coverage is the fraction answered, and risk is the error rate on those. Sweeping the threshold traces a risk-coverage curve (El-Yaniv and Wiener, 2010; Geifman and El-Yaniv, 2017).
+
+\begin{gather*}
+\mathrm{coverage}(\tau) = \mathbb{P}\big(\hat{c}(X) \ge \tau\big) \\
+\mathrm{risk}(\tau) = \mathbb{P}\big(\hat{Y} \ne Y \;\big|\; \hat{c}(X) \ge \tau\big)
+\end{gather*}
+Figure 3 shows the curves. Under moderate noise, answering the most confident 52\% of images cuts the error rate from 11.6\% to 0.4\%. Under heavy noise the same step only reduces it from 29.6\% to 13.4\%, because so many wrong answers are also confident. Abstention is a useful lever, and how much it helps depends on how well the confidence ranks the errors.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/fig3.pdf}
+\caption{The further a curve sits below the others at the same coverage, the better the model’s confidence separates its errors from its successes. \emph{Data: scikit-learn digits, 450 test images per condition, one seed, raw (uncalibrated) confidence; curve thinned for display.}}
+\end{figure}
+
+\subsection{Conformal prediction}
+Conformal prediction turns a calibration set into prediction sets with a coverage guarantee (Vovk et al., 2005; Angelopoulos and Bates, 2022). Define a score for each calibration example as one minus the probability given to its true class, so large scores mean the model found the truth surprising. This is split conformal prediction: the calibration set is held out from training and used only to set a threshold. With n calibration points and a target miscoverage $\alpha$, the threshold $\hat{q}$ is the k-th smallest score, where $k=\lceil (n+1)(1-\alpha)\rceil$. Equivalently, $\hat{q}$ is the empirical quantile at level $\lceil (n+1)(1-\alpha)\rceil / n$. If $k>n$, which happens when $\alpha<1/(n+1)$, no finite threshold exists and the set has to contain every class.
+
+\begin{gather*}
+s_i = 1 - p_{y_i}(x_i) \\
+\hat{q} = \text{the } \lceil (n+1)(1-\alpha) \rceil \text{-th smallest of } s_1, \dots, s_n \\
+C(x) = \{\, k : 1 - p_k(x) \le \hat{q} \,\}
+\end{gather*}
+If the calibration scores and the test score are exchangeable, the set C(X) satisfies $\mathbb{P}(Y\in C(X))\ge 1-\alpha$, and when ties among scores have probability zero the coverage is also at most $1-\alpha+1/(n+1)$ (Vovk et al., 2005; Angelopoulos and Bates, 2022). The probability is marginal, averaged over the draw of the calibration set and the test point. A single calibration set can undercover, and coverage is not promised within each class or each kind of input. Exchangeability holds when calibration and test points are independent draws from one distribution, or a random shuffle of one pool of examples. It fails under covariate shift, label shift, drift over time, and when only the test images are corrupted, and it fails if the calibration set was also used for training or tuning. With $\alpha$ = 0.1 and $n$ = 449, the index is $\lceil 450\times 0.9\rceil = 405$ and $\hat{q}$ = 0.115, so a class is included when the temperature-scaled model gives it probability at least 0.885. On clean test data the sets covered the true digit 90.2\% of the time, close to the promised 90\%. Some of those sets were empty, since the average size was 0.90 classes, which is an honest way of saying that the model had no class above 0.885 for those images. Under noise the guarantee has no force, because the test data are no longer exchangeable with the calibration data. Coverage fell to 68.7\% at noise 0.25 and 45.3\% at noise 0.4 (Figure 5). The theorem assumes exchangeability, so no promise was broken. The result shows that a guarantee is only as good as its assumption, and the assumption is the first thing to check in deployment.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/fig5.pdf}
+\caption{The promise holds only while the test images look like the calibration images. \emph{Data: scikit-learn digits, alpha = 0.1, 449 calibration and 450 test images, temperature-scaled probabilities, one seed.}}
+\end{figure}
+
+\subsection{What these measurements do and do not show}
+The experiment shows, on one small problem, that a network can be well calibrated on the data it was trained for and poorly calibrated on corrupted data; that its own confidence and entropy do not reliably flag the cases it gets wrong; that abstention helps most when confidence ranks errors well; and that a coverage guarantee can fail silently when its assumption fails. It does not show that any of these effects have the same size elsewhere. The noise was synthetic, the network was small, and the figures shown are for one random seed (Appendix A repeats them over 20 seeds), so the exact figures work as a demonstration and none should be quoted as an estimate.
+
+\section{A philosophical lens: buddhi and the quality of judgment in the Bhagavad Gita}
+This section reads a few verses of the Bhagavad Gita as a lens for the mathematics above. The mathematics does not depend on the lens, and the verses are not treated as formulas. The Gita is a dialogue about duty and action addressed to a person in a hard decision. It contains no algorithm for estimating uncertainty, and nothing here suggests otherwise. What the verses offer is a vocabulary for something the equations leave out: what makes judgment good or poor, and who holds the final decision.
+
+\subsection{Why buddhi}
+Buddhi is usually translated as intellect, discernment or understanding. In the Gita it is the faculty that decides between options and recognises what a situation calls for. That is close to the job a confidence estimate and a decision rule do together in Section 4, which is why it suits as a lens. The word is not a technical term of machine learning, and the analogies below are suggestions for discussion.
+
+\subsection{Four passages}
+Verses 18.30 to 18.32 describe three qualities of buddhi. The text says the clear (sattvic) kind knows when to engage and when to refrain, what ought and ought not to be done, what is to be feared and what is not. The restless (rajasic) kind grasps right and wrong in a distorted way, and commentators such as Chinmayananda read this as understanding coloured by preferences. The dark (tamasic) kind takes wrong for right and sees things inverted.
+
+Verse 2.41 contrasts a resolute, single-pointed buddhi with the scattered, many-branched buddhis of the irresolute.
+
+Verse 2.48 asks for equanimity (samatva) toward success and failure and calls this evenness yoga.
+
+Verse 18.63 closes the counsel. Krishna says he has given the teaching in full and tells Arjuna to reflect on it completely and then act as he chooses.
+
+\begingroup\footnotesize
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.25}
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Passage} & \textbf{What the text says, paraphrased} & \textbf{Reading for this paper} & \textbf{Where the reading stops} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Passage} & \textbf{What the text says, paraphrased} & \textbf{Reading for this paper} & \textbf{Where the reading stops} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+18.30 to 18.32 & Three qualities of discernment: accurate about what to do and what to fear; distorted by preference; inverted & A system can be wrong in different ways. A calibrated but noisy model is one case, a model shaped by its objective is another, and a confidently wrong model on shifted data is a third & The text describes a person’s inner quality. A model has no inner quality of this kind, and the mapping describes patterns of failure \\
+2.41 & Resolve in one’s aim, against a scattered mind & Clarity of purpose is useful for designers of a system & Resolute is not the same as correct. The paper’s finding that low entropy does not guarantee correctness is a warning against reading this verse as praise for confident output \\
+2.48 & Evenness toward success and failure & Teams that grade a system by accuracy alone create an attachment to the score that rewards guessing (Kalai et al., 2025). An evaluation that treats a calibrated abstention as no worse than a lucky guess reflects evenness & Samatva concerns a person’s relation to outcomes. The link applies to the people building and grading the system, and the verse says nothing about models \\
+18.63 & Full counsel is given, then the listener decides & An advisory system should give its best analysis and its limits, and the human makes the final decision, which parallels the oversight duties in Article 14 of the EU AI Act & The Gita’s later verses move toward trust in the teacher, and Arjuna ends by saying his doubts are gone and he will act on the instruction (18.73). Human override of a machine is a different relationship \\
+\end{xltabular}
+\endgroup
+
+\subsection{Reading with care}
+Three cautions apply. First, translations differ, and commentators from Śaṅkara to Chinmayananda, Sivananda and Prabhupada read the same verses in different ways. The paraphrases here follow the plainest sense of the Sanskrit, and a final version must cite one named translation and edition. Second, the analogy to 18.63 is partial, as the table shows. A person weighing a system’s output is closer to a manager reviewing a report than to a student before a teacher. Third, the Gita belongs to a tradition of practice and belief, and a reader outside it can use these verses as a lens without accepting their metaphysics.
+
+What the lens contributes is modest and specific. It names the possibility that discernment fails in more than one way, so that the confidence number is not the only thing to examine. It directs attention to the incentives behind a score as well as the score. It also keeps the human decision visible at the end of the chain, which Section 6 builds into the last stage of MUDF. None of this is evidence for or against the mathematics. It is a way of organising a discussion that an engineer, a regulator and a philosopher can all join.
+
+\section{Comparative analysis and the proposed framework}
+\subsection{How the existing methods compare}
+Each method in the literature answers part of the question, and each depends on an assumption that can fail. Table 2 sets them side by side. The last column links the weakness to evidence, either from the cited paper or from Section 4.
+
+\begingroup\footnotesize
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.25}
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\caption{How existing methods for uncertainty compare.}\\
+\toprule
+\textbf{Method} & \textbf{What it provides} & \textbf{Main assumption} & \textbf{Known weakness} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Method} & \textbf{What it provides} & \textbf{Main assumption} & \textbf{Known weakness} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Temperature scaling (Guo et al., 2017) & One parameter that rescales confidence & Test data resemble the calibration data & Degrades under shift (Ovadia et al., 2019; Section 4.6) \\
+Deep ensembles (Lakshminarayanan et al., 2017) & Averaged predictions with better uncertainty & Several independently trained models are affordable & Costs several models; Ovadia et al. found methods that average over models did best under shift \\
+Selective classification (Chow, 1970; El-Yaniv and Wiener, 2010; Geifman and El-Yaniv, 2017) & A rule for when to answer, with a risk and coverage tradeoff & Confidence ranks errors well & Confident errors stay in the answered set (Figure 3) \\
+Conformal prediction (Vovk et al., 2005; Angelopoulos and Bates, 2022) & Prediction sets with a coverage guarantee & Calibration and test data are exchangeable & The guarantee lapses under shift (Figure 5) \\
+Semantic entropy (Kuhn et al., 2023; Farquhar et al., 2024) & A hallucination signal based on variation in meaning across samples & Errors show up as inconsistent answers & Does not catch errors that are consistent across samples \\
+Verbalized confidence (Xiong et al., 2024; Kadavath et al., 2022) & A confidence statement from the model, usable without internal access & The model’s stated confidence tracks its accuracy & Tends toward overconfidence; consistency-based methods usually do better \\
+Learning to defer (Madras et al., 2018) & A model trained together with a human decision maker & Data on the human’s decisions are available & Needs a model of the human and of the costs \\
+\end{xltabular}
+\endgroup
+
+Two patterns stand out. Every method has a regime where it works and a nearby regime where it silently stops working, and the second regime is usually distribution shift. And every method produces a signal, whereas the choice of what to do with the signal comes from outside the model. Most of the literature leaves that second step to the reader, which is where the framework below starts.
+
+\subsection{MUDF: Mathematical Uncertainty-to-Decision Framework}
+MUDF is a provisional name for a five stage pipeline that keeps the signal, the cost and the human decision apart. It is a synthesis of the pieces above and is not offered as a new algorithm. Bhatt et al. (2021) already treat uncertainty as transparency and discuss how it supports decision making, and Kompa et al. (2021) make a related case for medicine. MUDF makes no claim to novelty. What it offers is one written chain from the uncertainty estimate through a stated loss to a menu of responses, with a named owner for each stage, a feedback loop and a worked failure case. Section 6.6 compares it with existing frameworks. It has not been validated empirically.
+
+The five stages are:
+
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+\item Prediction. The model returns a probability vector $p(x)$ and a label.
+\item Uncertainty assessment. Signals are computed from the prediction: calibrated confidence, entropy, a conformal set, and for language models the agreement across sampled answers. A check on whether the input resembles the data used to calibrate comes here too.
+\item Risk assessment. People who understand the setting state what each outcome costs. Expected loss is computed for every available action.
+\item Response. The action with the lowest expected loss is chosen from a menu: answer, answer and state the uncertainty, ask for more information, abstain, or escalate to a person.
+\item Oversight. Humans own the costs and thresholds, can override any response, and review logged outcomes. Results feed back to stages 2 and 3, and affected people can see why a response was given.
+\end{enumerate}
+
+\begin{figure}[ht]
+\centering
+\input{fig6_tikz.tex}
+\caption{Solid arrows give the order of the stages, and the dashed loop shows outcome reviews returning to the uncertainty and risk stages. \emph{Data: MUDF, five stages and who owns each; provisional, not empirically validated.}}
+\end{figure}
+
+Stage 4 is the decision rule from Section 4.5 extended to several actions. With calibrated probabilities $\tilde{p}$ and a loss $\ell$ for each action and true label y, it is
+
+\begin{gather*}
+a^{*}(x) = \arg\min_{a \in \mathcal{A}} R(a \mid x) \\
+R(a \mid x) = \sum_{y} \tilde{p}(y \mid x)\, \ell(a, y)
+\end{gather*}
+For three actions, let a wrong answer cost L, abstaining cost $c_{a}$, and escalating cost $c_{h}$ plus the human’s error rate $e_{h}$ times L. Then answering has expected loss $L(1-\tilde p_{\max})$, abstaining has $c_{a}$, and escalating has $c_h+e_hL$, and the rule picks the smallest. With only answer and abstain it reduces to Chow’s rule. With answer and escalate it answers when $\tilde{p}_{\max}$ exceeds $1-(c_h+e_hL)/L$, a threshold that comes from outside the model.
+
+Every expected loss above uses $\tilde{p}$, the calibrated probability, and that is an assumption about the model that can fail. Calibration fitted on clean data says nothing certain about shifted data (Section 4.6). Under shift $\tilde{p}_{\max}$ can sit well above the true chance of being right, so the computed loss of answering is too low, the rule answers when it should escalate, and the decision is unreliable even though the arithmetic is correct. Section 6.3 shows this at noise 0.40.
+
+\subsection{A worked example}
+Imagine a handwritten digit reader at a sorting office. A misread digit sends a parcel to the wrong place, which we score as $L$ = 1. A human check costs $c_{h}$ = 0.10 and the human errs 2\% of the time, so $e_{h}$ $L$ = 0.02. These costs are invented for the example. Escalating costs 0.12 on average, so the rule answers when confidence is at least 0.88 and escalates otherwise.
+
+We applied that rule to the digits network from Section 4 with its raw confidence and no recalibration. Table 3 gives the expected loss per image for three policies.
+
+\begingroup\footnotesize
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.25}
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X}
+\caption{Expected loss per image under three policies (seed 0).}\\
+\toprule
+\textbf{Test set} & \textbf{Accuracy} & \textbf{Always answer} & \textbf{MUDF threshold at 0.88} & \textbf{Share escalated} & \textbf{Always escalate} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Test set} & \textbf{Accuracy} & \textbf{Always answer} & \textbf{MUDF threshold at 0.88} & \textbf{Share escalated} & \textbf{Always escalate} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Clean & 97.8\% & 0.022 & 0.014 & 6.4\% & 0.120 \\
+Noise 0.25 & 88.4\% & 0.116 & 0.052 & 19.6\% & 0.120 \\
+Noise 0.40 & 70.4\% & 0.296 & 0.169 & 33.1\% & 0.120 \\
+\end{xltabular}
+\endgroup
+
+The rule cut expected loss on every set, and cut it by more than half at noise 0.25. At noise 0.40 it did worse than sending everything to a person (0.169 against 0.120). The reason is visible in Section 4: many wrong answers carried high confidence, so the answered set still had a 19.3\% error rate. The decision stage is only as good as the uncertainty stage feeding it, and a threshold tuned in one condition can be the wrong policy in another. This is the practical content of stage 5. Someone has to notice that the conditions changed, which the model cannot do for itself, and then recalibrate or change the policy.
+
+Table 3 is for seed 0 of a toy problem. Over 20 seeds (Appendix A) the pattern repeats: the threshold rule beat always escalating in all 20 seeds on clean images and at noise 0.25, and lost to it in all 20 at noise 0.40. They show how the stages connect and what can go wrong, and they do not show that MUDF works in deployment.
+
+\subsection{Where the Gita lens fits}
+The lens from Section 5 maps loosely onto the stages. The three qualities of buddhi in 18.30 to 18.32 suggest asking, at stage 2, in what way the system’s judgment could be failing, as well as how confident it is. The verse on equanimity toward success and failure (2.48) suggests that stage 3 should include the incentives built into the score, so that abstention is not penalised as failure. The final counsel in 18.63 matches stage 5, where the system advises and the person decides. These are readings that help explain the stages. The stages do not follow from the verses and the verses do not validate them.
+
+\subsection{What MUDF does not do}
+It does not supply the loss values, which come from people and context and can be disputed. It does not fix a miscalibrated model, and it does not detect shift on its own, though stage 5 is meant to catch it through outcome review. It does not settle who is accountable when a human accepts a recommendation that turns out wrong. Those questions sit in the discussion that follows.
+
+\subsection{MUDF compared with existing frameworks}
+Table 4 sets MUDF beside the closest existing work. The entries describe what each source says in its abstract or summary, and they are a sample, not a complete survey.
+
+\begingroup\footnotesize
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.25}
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\caption{MUDF beside the closest existing work.}\\
+\toprule
+\textbf{Framework} & \textbf{Kind of work} & \textbf{What it says about uncertainty} & \textbf{Link to costs and actions} & \textbf{Human role} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Framework} & \textbf{Kind of work} & \textbf{What it says about uncertainty} & \textbf{Link to costs and actions} & \textbf{Human role} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Bhatt et al. (2021) & Interdisciplinary review & Estimate and communicate uncertainty as a complement to explanation; reviews methods and ways to display it & Discusses how uncertainty supports decision making and fairness & Stakeholders see and use the uncertainty \\
+Kompa et al. (2021) & Argument for medical machine learning & Communicate uncertainty to clinicians & Defer to a clinician when the model is uncertain & Clinician decides \\
+Chow (1970); Geifman and El-Yaniv (2017) & Decision rule for a classifier & A confidence threshold & An explicit cost of rejecting; a risk and coverage tradeoff & Rejected cases go elsewhere, not specified \\
+Madras et al. (2018) & Training method & The model learns which cases to pass on & Deferral weighed against accuracy and fairness & A decision maker takes the deferred cases \\
+NIST AI RMF 1.0 (2023) & Organisation level risk management & Valid and reliable behaviour as the base trait & Risk functions for the organisation, with no per prediction rule & Governance roles \\
+EU AI Act, Article 14 (2024) & Legal requirement for high risk systems & Overseers must understand the system’s capacities and limitations & Overseers can decide not to use or to override an output, with no loss function & Mandatory human overseers \\
+MUDF (this paper) & Five stage pipeline, untested & Takes its signals from the existing methods & People state the losses, expected loss is computed, and a response is chosen from a menu & Named owner per stage and a review loop \\
+\end{xltabular}
+\endgroup
+
+Each framework covers part of the chain. Bhatt et al. and Kompa et al. explain why uncertainty should reach people, Chow and Madras et al. supply decision rules, and NIST and the EU AI Act say who must be accountable. MUDF puts these in one order, asks people to state the losses before any threshold is set, and routes outcome reviews back into the uncertainty and risk stages. Its worked example (Section 6.3) also shows the chain failing at noise 0.40, which is the case stage 5 is meant to catch.
+
+We do not claim that MUDF is new. The literature search was a narrative web search (Section 3), and work in medicine, aviation, finance or AI governance may already contain the same chain under other names. A claim of novelty would need a systematic search in Scopus, Web of Science and Google Scholar, and a test showing that MUDF gives better outcomes than a calibrated confidence threshold on real data with natural shift.
+
+\section{Discussion and limitations}
+\subsection{What the evidence supports}
+The answer to the title question is a qualified yes, on stated conditions. Taken capability by capability from Section 1.1:
+
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+\item Calibration is achievable in-distribution and fragile under shift. The digits network was well calibrated on clean images (ECE 0.014) and badly calibrated under heavy noise (0.170), in line with Ovadia et al. (2019).
+\item Error detection from the model’s own outputs is informative and incomplete. Wrong answers had higher entropy on average, and a minority still looked certain (Figure 2).
+\item Abstention helps in proportion to how well confidence ranks the errors. It nearly eliminated errors under moderate noise and left a large residual under heavy noise (Figure 3).
+\item Guarantees carry conditions. Conformal coverage matched its promise on clean data and failed under noise because the exchangeability assumption failed (Figure 5).
+\item Incentives matter for language models. Kalai et al. (2025) argue that accuracy-only grading rewards guessing, which the exam arithmetic in Section 4.5 makes concrete: where a wrong answer costs nothing, the break-even belief is zero.
+\end{itemize}
+These are statements about measurable behaviour. Nothing in the evidence bears on whether a system has any awareness of its own errors.
+
+\subsection{Everyday counterparts}
+The same few ideas recur in ordinary decisions, which helps in explaining them to people outside the field.
+
+\begingroup\small
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.25}
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Everyday situation} & \textbf{Idea from this paper} & \textbf{Where} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Everyday situation} & \textbf{Idea from this paper} & \textbf{Where} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Deciding whether to carry an umbrella at a 30\% forecast & Act when the probability exceeds cost divided by loss; a forecast is only useful if calibrated & 4.1, 4.5 \\
+Guessing on a JEE Main or GATE question & Answer when your belief exceeds b / (a + b) & 4.5 \\
+A spam filter seeing the word ``free’’ & Bayesian updating from a prior to a posterior & 4.4 \\
+A student who feels sure and is wrong & Confidence is a feeling about the answer and does not by itself show the answer is right & 4.3 \\
+Asking a senior colleague when a case looks unusual & Deferral when expected loss from answering is higher than the cost of asking & 4.5, 6.2 \\
+\end{xltabular}
+\endgroup
+
+\subsection{Implications for design and governance}
+Three practical points follow. Evaluations should score calibrated abstention at least as well as a lucky guess, as Kalai et al. propose. Thresholds should come from stated costs and be reviewed when conditions change, since the sorting office example in Section 6.3 shows a fixed threshold turning harmful under shift. And a human overseer needs the information that Article 14(4) of the EU AI Act lists, which includes the system’s limitations, an awareness of automation bias, and the ability to override. A number alone does not supply those. The uncertainty has to be communicated in a form the person can interpret, which is the concern of Bhatt et al. (2021) and Kompa et al. (2021).
+
+Deferral also has a fairness side. Madras et al. (2018) study deferral jointly with fairness, and a rule that sends more cases from one group to a human changes the burden on that group. A cost model should be checked for who it asks to carry the burden.
+
+\subsection{Limitations}
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+\item The experiment is small. It uses one dataset of 8 by 8 digit images, one network and synthetic Gaussian noise. The headline figures are for one seed, and Appendix A repeats the run over 20 seeds. The qualitative patterns agree with the cited literature, and the numbers should not be quoted as general results.
+\item ECE depends on binning. We report it with the Brier score and a reliability diagram, and we did not test other calibration estimators.
+\item The literature search used a web search engine and abstracts (Section 3). It is not systematic and may miss relevant work, including work that connects buddhi to uncertainty.
+\item The Gita section is an interpretive reading from translations and commentaries. It was not checked by a Sanskrit scholar, and a final version needs one named translation and edition.
+\item MUDF is untested. The worked example shows that its stages can be computed and that they can fail when the uncertainty stage is wrong. It does not show that following MUDF improves outcomes in a real system.
+\item The framework does not tell anyone what the losses should be. Choosing them is a value judgment that can be contested, and it is the weakest link between the mathematics and the world.
+\item Language models are covered through the literature only. We did not run an experiment on them.
+\end{itemize}
+\section{Conclusion and future work}
+Can AI know when it is wrong? In the measurable sense used here, partly and under conditions. A model can report confidence that matches its accuracy on data like its training data, can flag a share of its own errors, and can abstain or defer when a stated cost makes that the better choice. Each of these weakens when the inputs change, and none of them is guaranteed by a confidence score. Our small experiment showed a network that was 98\% confident and right 82\% of the time under heavy noise, a coverage guarantee that dropped from 90\% to 45\%, and a confidence threshold that did worse than sending every case to a person. The mathematics (calibration, proper scores, entropy, Bayes, expected loss, selective and conformal prediction) gives a way to state these problems precisely. The Gita passages studied here give a vocabulary for the quality of judgment and for who decides at the end, offered as a lens and nothing more.
+
+MUDF organises these ideas into five stages with named owners. It is a synthesis of existing work, claims no novelty beyond how it arranges that work (Section 6.6), and has not been tested outside a toy example.
+
+\subsection{Future work}
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+\item Complete the literature review in Scopus, Web of Science and Google Scholar, read the full text of each paper behind a pinpoint claim, and use the result to decide whether any part of MUDF is new.
+\item Test MUDF against a fixed confidence threshold on real datasets with natural distribution shift, and on a language model task using sampling-based uncertainty.
+\item State testable predictions in advance. One example: a decision rule with costs set by domain experts gives lower expected loss than a fixed cutoff when costs are asymmetric, and the advantage shrinks or reverses when the uncertainty stage is miscalibrated, as it did at noise 0.40 here.
+\item Study how people use uncertainty displays. The work of Bhatt et al. (2021) and Kompa et al. (2021) points to this, and studies with clinicians, students or operators would show whether the oversight stage works for them.
+\item Develop ways to elicit loss values from the people affected, and to record who set them.
+\item Choose one translation and commentary of the Gita, check the readings with a Sanskrit scholar, and test whether the lens helps non-specialists discuss the stages.
+\end{itemize}
+\appendix\titleformat{\section}{\large\bfseries\sffamily}{Appendix \thesection.}{0.6em}{}
+\setcounter{table}{0}\renewcommand{\thetable}{A\arabic{table}}
+\section{Reproducibility and variation across seeds}
+This appendix lists every setting needed to rerun the experiment and reports how much the results move when the seed changes. The code is supplied as three scripts with a README: \texttt{sim.py} (seed 0, Section 1.3 and Section 4), \texttt{sim2.py} (the decision stage, seed 0, Section 6.3) and \texttt{sim\_seeds.py} (the same experiment over any number of seeds). Run them with \texttt{python sim.py}, \texttt{python sim2.py} and \texttt{python sim\_seeds.py 20}. The 20-seed run takes about half a minute on a laptop CPU. We used Python 3.13, numpy 2.5.3, scipy 1.18.1 and scikit-learn 1.9.1 (Pedregosa et al., 2011).
+
+\subsection{Data and split}
+The data are scikit-learn’s \texttt{load\_digits} set, 1,797 images of 8 by 8 pixels with values from 0 to 16, divided by 16. For seed s, a stratified split with \texttt{random\_state} s keeps 898 images for training. The other 899 are split, stratified with \texttt{random\_state} s + 1, into 449 calibration images and 450 test images. Seed 0 is the run reported in the main text.
+
+\subsection{Model and training}
+The model is scikit-learn’s \texttt{MLPClassifier} with \texttt{hidden\_layer\_sizes} (128, 128), alpha 1e-6, \texttt{max\_iter} 600 and \texttt{random\_state} s. Everything else is the library default: ReLU units, the Adam optimiser with learning rate 0.001, beta 0.9 and 0.999, epsilon 1e-8, batch size 200, shuffling each epoch, cross entropy loss, tolerance 1e-4 with 10 epochs of patience, and no early stopping. Training stopped on the tolerance rule after 132 to 165 iterations in every seed, so the cap of 600 never applied.
+
+\subsection{Noise}
+Noise is added to the test images only. For each noise level sigma (0.25 and 0.40), every scaled pixel receives an independent Normal(0, sigma squared) draw and the result is clipped to the range 0 to 1. The draws come from numpy’s \texttt{default\_rng}(42 + s), created afresh for each noise level, so the two levels use the same standard normal draws scaled by sigma. The calibration images stay clean, which is why the conformal calibration set and the noisy test set are not exchangeable.
+
+\subsection{Evaluation}
+ECE uses 10 equal width bins on the top class probability. The Brier score sums squared errors over the 10 classes and averages over images. Temperature scaling treats the log of the predicted probabilities as logits and fits one T by minimising negative log likelihood on the clean calibration set, with T searched between 0.5 and 20. Conformal prediction uses the temperature scaled probabilities, the clean calibration scores and alpha 0.1, with the k-th smallest score as in Section 4.8. The decision stage charges 1 for a wrong answer, 0.10 for a human review and an extra 0.02 for the reviewer’s error rate, so the threshold is 0.88 on raw confidence and always escalating costs 0.12 per image.
+
+\subsection{Variation across 20 seeds}
+Table A1 gives the mean and standard deviation over seeds 0 to 19, with the seed 0 value in parentheses. The temperature T averaged 1.23 with a standard deviation of 0.12 (1.39 for seed 0).
+
+\begingroup\footnotesize
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.25}
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X>{\centering\arraybackslash}X}
+\caption{Always escalating costs 0.120 in every seed. Counts and means use the raw (unscaled) probabilities except where the row says after scaling. Conformal coverage uses the scaled probabilities.}\\
+\toprule
+\textbf{Quantity} & \textbf{Clean} & \textbf{Noise 0.25} & \textbf{Noise 0.40} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Quantity} & \textbf{Clean} & \textbf{Noise 0.25} & \textbf{Noise 0.40} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Accuracy (\%) & 97.2 $\pm$ 0.5 (97.8) & 86.8 $\pm$ 1.6 (88.4) & 67.7 $\pm$ 2.6 (70.4) \\
+ECE before scaling & 0.013 $\pm$ 0.004 (0.014) & 0.064 $\pm$ 0.011 (0.051) & 0.203 $\pm$ 0.025 (0.170) \\
+ECE after scaling & 0.014 $\pm$ 0.004 (0.021) & 0.047 $\pm$ 0.014 (0.025) & 0.173 $\pm$ 0.026 (0.121) \\
+Brier before scaling & 0.043 $\pm$ 0.007 (0.036) & 0.202 $\pm$ 0.021 (0.180) & 0.516 $\pm$ 0.044 (0.485) \\
+Wrong with confidence $\ge$ 0.95 (of 450) & 2.1 $\pm$ 1.1 (1) & 11.9 $\pm$ 3.1 (7) & 41.6 $\pm$ 6.9 (36) \\
+Conformal coverage at alpha 0.1 & 0.898 $\pm$ 0.020 (0.902) & 0.686 $\pm$ 0.036 (0.687) & 0.452 $\pm$ 0.035 (0.453) \\
+Expected loss, always answer & 0.028 $\pm$ 0.005 (0.022) & 0.132 $\pm$ 0.016 (0.116) & 0.323 $\pm$ 0.026 (0.296) \\
+Expected loss, MUDF threshold 0.88 & 0.015 $\pm$ 0.003 (0.014) & 0.067 $\pm$ 0.010 (0.052) & 0.177 $\pm$ 0.018 (0.169) \\
+Share escalated (\%) & 5.9 $\pm$ 1.2 (6.4) & 19.4 $\pm$ 1.9 (19.6) & 32.7 $\pm$ 2.3 (33.1) \\
+\end{xltabular}
+\endgroup
+
+Three readings follow. The ordering in the main text holds in the means and in the extremes of each row: accuracy and conformal coverage fall as noise rises, and calibration error, confident errors and expected loss rise. Seed 0 sits inside the range of the other seeds on every row, though it is somewhat kinder than average on accuracy and confident errors. At noise 0.40, temperature scaling reduced ECE in the mean (0.203 to 0.173) but left it far above the clean value, and the threshold rule cost more than always escalating in all 20 seeds, while at the other two settings it cost less in all 20.
+
+\section*{References}
+\addcontentsline{toc}{section}{References}
+\noindent\small Author and year style, alphabetical. The style can be converted to a required format. Author lists are given in full. Every entry was opened on 1 December 2026 (abstract or landing page unless noted in Section 3), and a DOI, arXiv number or regulator page is given where one exists. Brier (1950), Murphy (1977), El-Yaniv and Wiener (2010), Gal and Ghahramani (2016), the EU regulation and the NIST framework are cited without a link in this list and should get one from the journal or regulator page before submission.
+\begin{itemize}[leftmargin=1.2em,itemsep=3pt,topsep=4pt,parsep=0pt]\small
+\item Adhikari, S. R., Shrestha, H. L., \& Neupane, D. (2026). The Bhagavad Gita as a framework for Sattvic AI. \textit{NPRC Journal of Multidisciplinary Research}, 3(2), 220--229. \url{https://doi.org/10.3126/nprcjmr.v3i2.91297}
+\item Angelopoulos, A. N., \& Bates, S. (2022). A gentle introduction to conformal prediction and distribution-free uncertainty quantification. \href{https://arxiv.org/abs/2107.07511}{arXiv:2107.07511}.
+\item Bhatt, U., Antorán, J., Zhang, Y., Liao, Q. V., Sattigeri, P., Fogliato, R., Melançon, G. G., Krishnan, R., Stanley, J., Tickoo, O., Nachman, L., Chunara, R., Srikumar, M., Weller, A., \& Xiang, A. (2021). Uncertainty as a form of transparency: Measuring, communicating, and using uncertainty. \textit{Proceedings of the 2021 AAAI/ACM Conference on AI, Ethics, and Society} (AIES ’21). \url{https://doi.org/10.1145/3461702.3462571}, \href{https://arxiv.org/abs/2011.07586}{arXiv:2011.07586}.
+\item Bindlish, P., Nandram, S., \& Kanuri, R. R. (2025). A call for Vedantic worldview towards human centricity in AI ethics. \textit{International Journal of Technology Transfer and Commercialisation}, 21(4), 306--326. \url{https://doi.org/10.1504/ijttc.2025.10072204}
+\item Brier, G. W. (1950). Verification of forecasts expressed in terms of probability. \textit{Monthly Weather Review}, 78(1), 1--3. \url{https://doi.org/10.1175/1520-0493(1950)078<0001:VOFEIT>2.0.CO;2}
+\item Chow, C. K. (1970). On optimum recognition error and reject tradeoff. \textit{IEEE Transactions on Information Theory}, 16(1), 41--46. \url{https://doi.org/10.1109/TIT.1970.1054406}
+\item El-Yaniv, R., \& Wiener, Y. (2010). On the foundations of noise-free selective classification. \textit{Journal of Machine Learning Research}, 11, 1605--1641. \url{https://www.jmlr.org/papers/v11/el-yaniv10a.html}
+\item European Union. (2024). Regulation (EU) 2024/1689 laying down harmonised rules on artificial intelligence (Artificial Intelligence Act), Article 14: Human oversight. \url{https://eur-lex.europa.eu/eli/reg/2024/1689/oj}
+\item Farquhar, S., Kossen, J., Kuhn, L., \& Gal, Y. (2024). Detecting hallucinations in large language models using semantic entropy. \textit{Nature}, 630(8017), 625--630. \url{https://doi.org/10.1038/s41586-024-07421-0}
+\item Gal, Y., \& Ghahramani, Z. (2016). Dropout as a Bayesian approximation: Representing model uncertainty in deep learning. \textit{Proceedings of the 33rd International Conference on Machine Learning}, PMLR 48, 1050--1059. \url{https://proceedings.mlr.press/v48/gal16.html}
+\item Geifman, Y., \& El-Yaniv, R. (2017). Selective classification for deep neural networks. \textit{Advances in Neural Information Processing Systems 30}, 4878--4887. \href{https://arxiv.org/abs/1705.08500}{arXiv:1705.08500}.
+\item Gneiting, T., \& Raftery, A. E. (2007). Strictly proper scoring rules, prediction, and estimation. \textit{Journal of the American Statistical Association}, 102(477), 359--378. \url{https://doi.org/10.1198/016214506000001437}
+\item Guo, C., Pleiss, G., Sun, Y., \& Weinberger, K. Q. (2017). On calibration of modern neural networks. \textit{Proceedings of the 34th International Conference on Machine Learning}, PMLR 70, 1321--1330. \href{https://arxiv.org/abs/1706.04599}{arXiv:1706.04599}.
+\item Hüllermeier, E., \& Waegeman, W. (2021). Aleatoric and epistemic uncertainty in machine learning: An introduction to concepts and methods. \textit{Machine Learning}, 110, 457--506. \url{https://doi.org/10.1007/s10994-021-05946-3}
+\item Kadavath, S., Conerly, T., Askell, A., Henighan, T., Drain, D., Perez, E., Schiefer, N., Hatfield-Dodds, Z., DasSarma, N., Tran-Johnson, E., Johnston, S., El-Showk, S., Jones, A., Elhage, N., Hume, T., Chen, A., Bai, Y., Bowman, S., Fort, S., Ganguli, D., Hernandez, D., Jacobson, J., Kernion, J., Kravec, S., Lovitt, L., Ndousse, K., Olsson, C., Ringer, S., Amodei, D., Brown, T., Clark, J., Joseph, N., Mann, B., McCandlish, S., Olah, C., \& Kaplan, J. (2022). Language models (mostly) know what they know. \href{https://arxiv.org/abs/2207.05221}{arXiv:2207.05221}.
+\item Kalai, A. T., Nachum, O., Vempala, S. S., \& Zhang, E. (2025). Why language models hallucinate. \href{https://arxiv.org/abs/2509.04664}{arXiv:2509.04664}.
+\item Kendall, A., \& Gal, Y. (2017). What uncertainties do we need in Bayesian deep learning for computer vision? \textit{Advances in Neural Information Processing Systems 30}, 5574--5584. \href{https://arxiv.org/abs/1703.04977}{arXiv:1703.04977}.
+\item Kompa, B., Snoek, J., \& Beam, A. L. (2021). Second opinion needed: Communicating uncertainty in medical machine learning. \textit{npj Digital Medicine}, 4, 4. \url{https://doi.org/10.1038/s41746-020-00367-3}
+\item Kuhn, L., Gal, Y., \& Farquhar, S. (2023). Semantic uncertainty: Linguistic invariances for uncertainty estimation in natural language generation. \textit{International Conference on Learning Representations}. \href{https://arxiv.org/abs/2302.09664}{arXiv:2302.09664}.
+\item Lakshminarayanan, B., Pritzel, A., \& Blundell, C. (2017). Simple and scalable predictive uncertainty estimation using deep ensembles. \textit{Advances in Neural Information Processing Systems 30}. \href{https://arxiv.org/abs/1612.01474}{arXiv:1612.01474}.
+\item Madras, D., Pitassi, T., \& Zemel, R. (2018). Predict responsibly: Improving fairness and accuracy by learning to defer. \textit{Advances in Neural Information Processing Systems 31}, 6147--6157. \href{https://arxiv.org/abs/1711.06664}{arXiv:1711.06664}.
+\item Minderer, M., Djolonga, J., Romijnders, R., Hubis, F., Zhai, X., Houlsby, N., Tran, D., \& Lucic, M. (2021). Revisiting the calibration of modern neural networks. \textit{Advances in Neural Information Processing Systems 34}. \href{https://arxiv.org/abs/2106.07998}{arXiv:2106.07998}.
+\item Murphy, A. H. (1977). The value of climatological, categorical and probabilistic forecasts in the cost-loss ratio situation. \textit{Monthly Weather Review}, 105(7), 803--816. \url{https://doi.org/10.1175/1520-0493(1977)105<0803:TVOCCA>2.0.CO;2}
+\item Naeini, M. P., Cooper, G. F., \& Hauskrecht, M. (2015). Obtaining well calibrated probabilities using Bayesian binning. \textit{Proceedings of the AAAI Conference on Artificial Intelligence}, 29(1). \url{https://doi.org/10.1609/aaai.v29i1.9602}
+\item National Institute of Standards and Technology. (2023). Artificial Intelligence Risk Management Framework (AI RMF 1.0), NIST AI 100-1. \url{https://doi.org/10.6028/NIST.AI.100-1}
+\item Neupane, D. (2026). A Bhagavad Gita lens on building ethical AI for business. \textit{NPRC Journal of Multidisciplinary Research}, 3(1), 80--97. \url{https://doi.org/10.3126/nprcjmr.v3i1.90033}
+\item Ovadia, Y., Fertig, E., Ren, J., Nado, Z., Sculley, D., Nowozin, S., Dillon, J. V., Lakshminarayanan, B., \& Snoek, J. (2019). Can you trust your model’s uncertainty? \textit{Evaluating predictive uncertainty under dataset shift. Advances in Neural Information Processing Systems 32}. \href{https://arxiv.org/abs/1906.02530}{arXiv:1906.02530}.
+\item Pedregosa, F., Varoquaux, G., Gramfort, A., Michel, V., Thirion, B., Grisel, O., Blondel, M., Prettenhofer, P., Weiss, R., Dubourg, V., Vanderplas, J., Passos, A., Cournapeau, D., Brucher, M., Perrot, M., \& Duchesnay, É. (2011). Scikit-learn: Machine learning in Python. \textit{Journal of Machine Learning Research}, 12, 2825--2830. \url{https://jmlr.org/papers/v12/pedregosa11a.html}
+\item Vovk, V., Gammerman, A., \& Shafer, G. (2005). Algorithmic learning in a random world. \textit{Springer}. \url{https://doi.org/10.1007/b106715}
+\item Wen, B., Yao, J., Feng, S., Xu, C., Tsvetkov, Y., Howe, B., \& Wang, L. L. (2025). Know your limits: A survey of abstention in large language models. \textit{Transactions of the Association for Computational Linguistics}, 13, 529--556. \url{https://doi.org/10.1162/tacl_a_00754}
+\item Xiong, M., Hu, Z., Lu, X., Li, Y., Fu, J., He, J., \& Hooi, B. (2024). Can LLMs express their uncertainty? \textit{An empirical evaluation of confidence elicitation in LLMs. International Conference on Learning Representations}. \href{https://arxiv.org/abs/2306.13063}{arXiv:2306.13063}.
+\item Bhagavad Gita, chapters 2 and 18 (verses 2.41, 2.48, 18.30 to 18.32, 18.63, 18.73). The edition and translation to cite is still to be chosen. Verse text and commentaries by Śaṅkara, Chinmayananda, Sivananda, Prabhupada, Mukundananda and Gambhirananda were read online and are paraphrased in this draft.
+\end{itemize}
+\medskip\noindent\small Code: \texttt{sim.py}, \texttt{sim2.py} and \texttt{sim\_seeds.py}, with a README, reproduce every number in Section 1.3, Section 4, Section 6.3 and Appendix A. They are supplied as a supplementary archive, and the settings are listed in Appendix A.
+\end{document}

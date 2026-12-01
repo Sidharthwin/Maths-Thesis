@@ -1,0 +1,19 @@
+\begin{tikzpicture}[
+  stage/.style={draw=black!70, rounded corners=3pt, minimum width=2.7cm, minimum height=1.25cm, align=center, font=\footnotesize, fill=blue!6},
+  owner/.style={font=\scriptsize\itshape, align=center, text width=2.6cm, text=black!70},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, black!70}]
+  \node[stage] (s1) at (0,0) {\textbf{1. Prediction}\\probability vector\\and label};
+  \node[stage] (s2) at (3.1,0) {\textbf{2. Uncertainty}\\calibrated confidence,\\entropy, shift checks};
+  \node[stage] (s3) at (6.2,0) {\textbf{3. Risk}\\stated cost of\\each outcome};
+  \node[stage] (s4) at (9.3,0) {\textbf{4. Response}\\answer, caveat, ask,\\abstain, escalate};
+  \node[stage] (s5) at (12.4,0) {\textbf{5. Oversight}\\override, review\\logged outcomes};
+  \foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5} \draw[arr] (\a) -- (\b);
+  \node[owner] at (0,-1.35) {Model team};
+  \node[owner] at (3.1,-1.35) {Model team};
+  \node[owner] at (6.2,-1.35) {Domain experts and affected people};
+  \node[owner] at (9.3,-1.35) {Rule set at stage 3};
+  \node[owner] at (12.4,-1.35) {Accountable people};
+  \draw[arr, dashed] (s5.north) -- ++(0,0.95) -| (s3.north);
+  \draw[arr, dashed] (s5.north) ++(0,0.95) -| (s2.north);
+  \node[font=\scriptsize\itshape, text=black!70] at (8.2,1.45) {outcome reviews feed back};
+\end{tikzpicture}
