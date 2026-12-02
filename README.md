@@ -1,5 +1,3 @@
-# Maths-Thesis
-
 # Can AI Know When It Is Wrong?
 
 **Uncertainty, Calibration and Responsible Decisions**  
